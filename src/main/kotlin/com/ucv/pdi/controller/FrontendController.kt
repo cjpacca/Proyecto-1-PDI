@@ -1,0 +1,387 @@
+package com.ucv.pdi.controller
+
+import com.ucv.pdi.model.DocumentoCapas
+import com.ucv.pdi.model.HistogramSeries
+import com.ucv.pdi.model.Historial
+import com.ucv.pdi.model.ImageMetadata
+import com.ucv.pdi.model.KernelInput
+import com.ucv.pdi.model.LayerViewItem
+import com.ucv.pdi.model.LineProfileSeries
+import com.ucv.pdi.model.ProfileLineSelection
+import com.ucv.pdi.model.ProfileMode
+import com.ucv.pdi.model.TonalCurveSeries
+import com.ucv.pdi.model.UiState
+import javafx.scene.image.Image
+import javafx.scene.paint.Color
+import com.ucv.pdi.model.Imagen
+import javafx.stage.Window
+import java.util.UUID
+import com.ucv.pdi.io.LoadImage
+import com.ucv.pdi.model.Capa
+import com.ucv.pdi.processing.imgAnalysis
+import javafx.stage.FileChooser
+import java.io.File
+
+/**
+ * Controlador del frontend (MVC).
+ *
+ * - Usa los métodos de la sección 1 para actualizar lo que se ve en pantalla desde tu lógica.
+ * - Conecta tu propia implementación en los eventos de la sección 2.
+ */
+
+class FrontendController(val state: UiState = UiState()) {
+
+    private val documento = DocumentoCapas()
+    private val historial = Historial()
+
+    // Helper 1: actualiza la pantalla a partir del documento actual
+    private fun sincronizarUi() {
+        setLayers(documento.toViewItems(), documento.activeLayerId)
+        setHistoryFlags(historial.canUndo, historial.canRedo)
+
+        // En Módulos 1 y 2 mostramos la capa activa (en Módulo 3 aquí llamarás LayerCompositor.compose(documento))
+        val imagenVisible = documento.capaActiva?.imagen
+        showImage(imagenVisible?.toFxImage())
+    }
+
+    // Helper 2: aplica cualquier transformación de los Módulos 5, 6 y 7 solo sobre la capa activa
+    private fun editarCapaActiva(nombreOperacion: String, transformar: (Imagen) -> Imagen) {
+        val capa = documento.capaActiva ?: run {
+            setStatus("No hay ninguna capa activa.")
+            return
+        }
+        historial.registrar(documento.crearSnapshot())
+        val resultado = transformar(capa.imagen)
+        capa.imagen = resultado
+
+        // Si solo existe una capa y cambió de tamaño (ej. Zoom o Rotar 90°), ajustamos el lienzo
+        if (documento.capas.size == 1) {
+            documento.canvasAncho = resultado.ancho
+            documento.canvasAlto = resultado.alto
+        }
+
+        sincronizarUi()
+        onRefreshInfo()
+        setStatus("Aplicado: $nombreOperacion")
+    }
+
+    private var ultimaCarpeta: File? = null
+
+    private fun elegirArchivoImagen(owner: Window?, titulo: String): File? {
+        val chooser = FileChooser().apply {
+            title = titulo
+            ultimaCarpeta?.takeIf { it.isDirectory }?.let { initialDirectory = it }
+            extensionFilters.addAll(
+                FileChooser.ExtensionFilter("Imágenes soportadas", "*.bmp", "*.png", "*.pbm", "*.pgm", "*.ppm"),
+                FileChooser.ExtensionFilter("BMP / PNG", "*.bmp", "*.png"),
+                FileChooser.ExtensionFilter("Netpbm (PBM, PGM, PPM)", "*.pbm", "*.pgm", "*.ppm")
+            )
+        }
+        val file = chooser.showOpenDialog(owner)
+        if (file != null) ultimaCarpeta = file.parentFile
+        return file
+    }
+
+    // ==================== 1. ACTUALIZAR LA INTERFAZ ====================
+
+    fun showImage(image: Image?, metadata: ImageMetadata? = null) {
+        state.currentImage.set(image)
+        if (metadata != null) state.metadata.set(metadata)
+    }
+
+    fun updateMetadata(metadata: ImageMetadata) = state.metadata.set(metadata)
+    fun updateHistogram(data: HistogramSeries?) = state.histogram.set(data)
+    fun updateTonalCurve(curve: TonalCurveSeries) = state.tonalCurve.set(curve)
+    fun updateLineProfile(profile: LineProfileSeries?) = state.lineProfile.set(profile)
+    fun setLayers(items: List<LayerViewItem>, activeId: String?) {
+        state.layers.setAll(items)
+        state.activeLayerId.set(activeId)
+    }
+    fun setSecondaryMaskName(name: String) = state.secondaryMaskName.set(name)
+    fun setHistoryFlags(canUndo: Boolean, canRedo: Boolean) {
+        state.canUndo.set(canUndo)
+        state.canRedo.set(canRedo)
+    }
+    fun setStatus(message: String) = state.statusText.set(message)
+
+    fun updateCursor(x: Int?, y: Int?) {
+        val img = state.currentImage.get()
+        val reader = img?.pixelReader
+        if (img == null || reader == null || x == null || y == null ||
+            x !in 0 until img.width.toInt() || y !in 0 until img.height.toInt()
+        ) {
+            state.cursorText.set("")
+            return
+        }
+        val p = reader.getArgb(x, y)
+        val r = (p ushr 16) and 0xFF
+        val g = (p ushr 8) and 0xFF
+        val b = p and 0xFF
+        state.cursorText.set("($x, $y) RGB($r, $g, $b)")
+    }
+
+    fun clearProfileLine() {
+        state.profileSelection.set(null)
+        state.lineProfile.set(null)
+    }
+
+    // ==================== 2. EVENTOS DE LA INTERFAZ ====================
+
+    // --- Archivo (Req. 16) ---
+    fun onOpenFile(owner: Window?) {
+        val file = elegirArchivoImagen(owner, "Abrir imagen") ?: return
+        try {
+            val imagen = LoadImage.cargar(file)
+            historial.limpiar()
+            documento.inicializarConImagen(imagen)
+            clearProfileLine()
+            sincronizarUi()
+            onRefreshInfo()
+            updateTonalCurve(TonalCurveSeries.identity())
+            setStatus("Cargada: ${imagen.nombreArchivo} (${imagen.ancho}×${imagen.alto}, ${imagen.bitsPixel} bpp, ${imagen.formatoOrigen})")
+        } catch (e: Exception) {
+            setStatus("Error al abrir ${file.name}: ${e.message}")
+        }
+    }
+
+    fun onSaveFile(owner: Window?) {
+        setStatus("Guardar archivo...")
+    }
+
+    // --- Edición ---
+    fun onUndo() {
+        val previo = historial.deshacer(documento.crearSnapshot()) ?: return
+        documento.restaurarSnapshot(previo)
+        sincronizarUi()
+        onRefreshInfo()
+        setStatus("Deshacer aplicado.")
+    }
+
+    fun onRedo() {
+        val siguiente = historial.rehacer(documento.crearSnapshot()) ?: return
+        documento.restaurarSnapshot(siguiente)
+        sincronizarUi()
+        onRefreshInfo()
+        setStatus("Rehacer aplicado.")
+    }
+
+    fun onResetOriginal() {
+        val orig = documento.imagenOriginal ?: return
+        historial.registrar(documento.crearSnapshot())
+        documento.inicializarConImagen(orig.copy())
+        sincronizarUi()
+        onRefreshInfo()
+        updateTonalCurve(TonalCurveSeries.identity())
+        setStatus("Imagen restaurada al original.")
+    }
+
+    // --- Análisis (Req. 02, 04, 05, 15) ---
+    fun onRefreshInfo() {
+        val img = documento.capaActiva?.imagen ?: return
+        updateMetadata(imgAnalysis.GeneralInfo(img))
+        updateHistogram(imgAnalysis.Histograma(img))
+
+        val sel = state.profileSelection.get()
+        if (sel != null) {
+            val cabe = sel.x0 in 0 until img.ancho && sel.x1 in 0 until img.ancho &&
+                    sel.y0 in 0 until img.alto && sel.y1 in 0 until img.alto
+            if (cabe) {
+                updateLineProfile(imgAnalysis.perfilDeLinea(img, sel))
+            } else {
+                clearProfileLine()
+            }
+        }
+        setStatus("Información actualizada.")
+    }
+
+    fun onProfileLineSelected(selection: ProfileLineSelection) {
+        state.profileSelection.set(selection)
+        val img = documento.capaActiva?.imagen ?: return
+        val perfil = imgAnalysis.perfilDeLinea(img, selection)
+        updateLineProfile(perfil)
+        setStatus("Perfil (${selection.mode}): (${selection.x0},${selection.y0}) -> (${selection.x1},${selection.y1})")
+    }
+
+    fun onSelectHorizontalRow(rowY: Int) {
+        val img = state.currentImage.get() ?: return
+        val y = rowY.coerceIn(0, (img.height.toInt() - 1).coerceAtLeast(0))
+        onProfileLineSelected(
+            ProfileLineSelection(0, y, (img.width.toInt() - 1).coerceAtLeast(0), y, ProfileMode.HORIZONTAL)
+        )
+    }
+
+    fun onSelectVerticalColumn(colX: Int) {
+        val img = state.currentImage.get() ?: return
+        val x = colX.coerceIn(0, (img.width.toInt() - 1).coerceAtLeast(0))
+        onProfileLineSelected(
+            ProfileLineSelection(x, 0, x, (img.height.toInt() - 1).coerceAtLeast(0), ProfileMode.VERTICAL)
+        )
+    }
+
+    // --- Color y Puntuales (Req. 01, 03, 06, 07) ---
+    fun onGrayscale(method: String) = setStatus("Escala de grises: $method")
+
+    fun onColorScale(color: Color) {
+        val r = (color.red * 255).toInt()
+        val g = (color.green * 255).toInt()
+        val b = (color.blue * 255).toInt()
+        setStatus("Escala de color: RGB($r, $g, $b)")
+    }
+
+    fun onNegative() = setStatus("Negativo")
+
+    fun onBrightnessContrast(brightness: Int, contrast: Double) {
+        setStatus("Brillo=$brightness, Contraste=${contrast.toInt()}")
+    }
+
+    fun onSingleThreshold(threshold: Int) = setStatus("Umbral sencillo: $threshold")
+
+    fun onMultipleThreshold(thresholds: List<Int>) {
+        setStatus("Umbral múltiple: ${thresholds.joinToString(", ")}")
+    }
+
+    // --- Geometría (Req. 08, 09) ---
+    fun onZoom(scaleFactor: Double, interpolation: String) {
+        setStatus("Zoom %.2fx (%s)".format(scaleFactor, interpolation))
+    }
+
+    fun onRotate(direction: String) = setStatus("Rotar: $direction")
+    fun onFlip(axis: String) = setStatus("Espejo: $axis")
+
+    // --- Filtros y Kernel Arbitrario (Req. 10–14, 19) ---
+    fun onMeanFilter(rows: Int, cols: Int) = setStatus("Filtro promedio ${rows}x$cols")
+    fun onMedianFilter(rows: Int, cols: Int) = setStatus("Filtro mediana ${rows}x$cols")
+    fun onGaussianFilter(rows: Int, cols: Int, sigma: Double) {
+        setStatus("Filtro Gaussiano ${rows}x$cols (sigma=%.2f)".format(sigma))
+    }
+
+    fun onEdgeFilter(operator: String, rows: Int, cols: Int) {
+        setStatus("Bordes $operator ${rows}x$cols")
+    }
+
+    fun onGradientFilter(rows: Int, cols: Int) = setStatus("Gradiente ${rows}x$cols")
+    fun onSharpenFilter(rows: Int, cols: Int, strength: Double) {
+        setStatus("Perfilado ${rows}x$cols (fuerza=%.2f)".format(strength))
+    }
+
+    fun onCustomKernel(kernel: KernelInput) {
+        setStatus("Kernel ${kernel.rows}x${kernel.cols} (${kernel.goal})")
+    }
+
+    // --- Capas (Req. 17) ---
+    fun onLayerSelected(layerId: String?) {
+        state.activeLayerId.set(layerId)
+        setStatus("Capa activa: ${state.activeLayer?.name ?: "-"}")
+    }
+
+    fun onLayerAddFromFile(owner: Window?) {
+        val file = elegirArchivoImagen(owner, "Añadir capa desde archivo") ?: return
+        try {
+            val imagen = LoadImage.cargar(file)
+            historial.registrar(documento.crearSnapshot())
+            documento.agregarCapaArriba(Capa(nombre = imagen.nombreArchivo, imagen = imagen))
+            sincronizarUi()
+            setStatus("Capa añadida: ${imagen.nombreArchivo} (${imagen.ancho}×${imagen.alto})")
+        } catch (e: Exception) {
+            setStatus("Error al añadir capa ${file.name}: ${e.message}")
+        }
+    }
+
+    fun onLayerAddEmpty() {
+        val item = LayerViewItem(UUID.randomUUID().toString(), "Vacía ${state.layers.size + 1}")
+        state.layers.add(0, item)
+        state.activeLayerId.set(item.id)
+        setStatus("Nueva capa vacía")
+    }
+
+    fun onLayerDuplicate(layerId: String) {
+        val idx = state.layers.indexOfFirst { it.id == layerId }
+        if (idx < 0) return
+        val src = state.layers[idx]
+        val copy = src.copy(id = UUID.randomUUID().toString(), name = "${src.name} copia")
+        state.layers.add(idx, copy)
+        state.activeLayerId.set(copy.id)
+        setStatus("Capa duplicada: ${copy.name}")
+    }
+
+    fun onLayerDelete(layerId: String) {
+        val idx = state.layers.indexOfFirst { it.id == layerId }
+        if (idx < 0) return
+        state.layers.removeAt(idx)
+        val next = state.layers.getOrNull(idx.coerceAtMost(state.layers.lastIndex))?.id
+        state.activeLayerId.set(next)
+        setStatus("Capa eliminada")
+    }
+
+    fun onLayerMoveUp(layerId: String) {
+        val idx = state.layers.indexOfFirst { it.id == layerId }
+        if (idx <= 0) return
+        val item = state.layers.removeAt(idx)
+        state.layers.add(idx - 1, item)
+        state.activeLayerId.set(item.id)
+    }
+
+    fun onLayerMoveDown(layerId: String) {
+        val idx = state.layers.indexOfFirst { it.id == layerId }
+        if (idx < 0 || idx >= state.layers.lastIndex) return
+        val item = state.layers.removeAt(idx)
+        state.layers.add(idx + 1, item)
+        state.activeLayerId.set(item.id)
+    }
+
+    fun onLayerRename(layerId: String, newName: String) {
+        val name = newName.trim()
+        if (name.isEmpty()) return
+        updateLayer(layerId) { it.copy(name = name) }
+        setStatus("Capa renombrada: $name")
+    }
+
+    fun onLayerVisibility(layerId: String, visible: Boolean) {
+        updateLayer(layerId) { it.copy(visible = visible) }
+    }
+
+    fun onLayerOpacity(layerId: String, opacity: Double) {
+        updateLayer(layerId) { it.copy(opacity = opacity.coerceIn(0.0, 1.0)) }
+    }
+
+    fun onLayerBlendMode(layerId: String, blendMode: String) {
+        updateLayer(layerId) { it.copy(blendMode = blendMode) }
+        setStatus("Modo de fusión: $blendMode")
+    }
+
+    fun onLayerTransform(layerId: String, dx: Int, dy: Int, scale: Double) {
+        updateLayer(layerId) { it.copy(dx = dx, dy = dy, scale = scale.coerceIn(0.1, 4.0)) }
+        setStatus("Transformar capa: dx=$dx, dy=$dy, escala=%.2fx".format(scale))
+    }
+
+    fun onFlattenLayers() = setStatus("Acoplar capas (Flatten)")
+
+    private fun updateLayer(id: String, updater: (LayerViewItem) -> LayerViewItem) {
+        val idx = state.layers.indexOfFirst { it.id == id }
+        if (idx >= 0) state.layers[idx] = updater(state.layers[idx])
+    }
+
+    // --- Operaciones Lógicas y Enmascaramiento (Req. 22) ---
+    fun onLoadSecondaryMask(owner: Window?) {
+        setStatus("Cargar segunda imagen / máscara...")
+    }
+
+    fun onGenerateBinaryMask(shape: String, sizePercent: Int, inverted: Boolean) {
+        val name = "$shape ($sizePercent%${if (inverted) ", inv" else ""})"
+        setSecondaryMaskName(name)
+        setStatus("Máscara generada: $name")
+    }
+
+    fun onClearSecondaryMask() {
+        setSecondaryMaskName("Ninguna")
+        setStatus("Máscara limpiada")
+    }
+
+    fun onBitwiseOp(operator: String, sizePolicy: String) {
+        setStatus("Operación $operator ($sizePolicy)")
+    }
+
+    fun onApplyBinaryMask(sizePolicy: String) {
+        setStatus("Enmascaramiento binario ($sizePolicy)")
+    }
+}
