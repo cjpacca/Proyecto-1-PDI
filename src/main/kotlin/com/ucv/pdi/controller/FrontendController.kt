@@ -18,6 +18,7 @@ import javafx.stage.Window
 import java.util.UUID
 import com.ucv.pdi.io.LoadImage
 import com.ucv.pdi.model.Capa
+import com.ucv.pdi.processing.ColorTransform
 import com.ucv.pdi.processing.imgAnalysis
 import javafx.stage.FileChooser
 import java.io.File
@@ -219,25 +220,42 @@ class FrontendController(val state: UiState = UiState()) {
     }
 
     // --- Color y Puntuales (Req. 01, 03, 06, 07) ---
-    fun onGrayscale(method: String) = setStatus("Escala de grises: $method")
-
-    fun onColorScale(color: Color) {
-        val r = (color.red * 255).toInt()
-        val g = (color.green * 255).toInt()
-        val b = (color.blue * 255).toInt()
-        setStatus("Escala de color: RGB($r, $g, $b)")
+    fun onGrayscale(method: String) = editarCapaActiva("Escala de grises ($method)"){
+        ColorTransform.EscalaGrises(method, it)
     }
 
-    fun onNegative() = setStatus("Negativo")
+    fun onColorScale(color: Color) = editarCapaActiva("Escala de color") {
+        ColorTransform.EscalaColor(it, color)
+    }
+
+    fun onNegative() {
+        editarCapaActiva("Negativo de Imagen") { ColorTransform.Negativo(it) }
+        updateTonalCurve(imgAnalysis.CrearTonal("Negativo") { 255 - it })
+    }
 
     fun onBrightnessContrast(brightness: Int, contrast: Double) {
         setStatus("Brillo=$brightness, Contraste=${contrast.toInt()}")
     }
 
-    fun onSingleThreshold(threshold: Int) = setStatus("Umbral sencillo: $threshold")
+    fun onSingleThreshold(threshold: Int) {
+        editarCapaActiva("Umbral sencillo: $threshold") {
+            ColorTransform.UmbralSencillo(it, threshold)
+        }
+        updateTonalCurve(imgAnalysis.CrearTonal("Umbral $threshold") { if (it >= threshold) 255 else 0 })
+    }
 
     fun onMultipleThreshold(thresholds: List<Int>) {
-        setStatus("Umbral múltiple: ${thresholds.joinToString(", ")}")
+        if (thresholds.isEmpty()) {
+            setStatus("Ingresa al menos un umbral válido (0..255).")
+            return
+        }
+        if (documento.capaActiva == null) return
+        editarCapaActiva("Umbral múltiple: ${thresholds.joinToString(", ")}") {
+            ColorTransform.UmbralMultiple(it, thresholds)
+        }
+        updateTonalCurve(imgAnalysis.CrearTonal("Umbral múltiple") { r ->
+            ColorTransform.nivelUmbral(r, thresholds)
+        })
     }
 
     // --- Geometría (Req. 08, 09) ---
