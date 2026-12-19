@@ -3,7 +3,6 @@ package com.ucv.pdi.processing
 import com.ucv.pdi.model.Imagen
 import com.ucv.pdi.model.TonalCurveSeries
 import javafx.scene.paint.Color
-import kotlin.math.round
 import kotlin.math.roundToInt
 
 object ColorTransform {
@@ -101,4 +100,29 @@ object ColorTransform {
         }
         return Imagen(img.alto, img.ancho, matriz, if (umbral.size == 1) 1 else 8, img.nombreArchivo, img.formatoOrigen)
     }
+
+    fun crearCurvaBrilloContraste(brillo: Int, contraste: Double): TonalCurveSeries {
+        val f = (259.0 * (contraste + 255.0)) / (255.0 * (259.0 - contraste))
+        return imgAnalysis.CrearTonal("Brillo $brillo / Contraste ${contraste.toInt()}") { r ->
+            (f * (r - 128) + 128 + brillo).roundToInt()
+        }
+    }
+
+    fun BrilloContraste(img: Imagen, curva: TonalCurveSeries): Imagen {
+        val lut = curva.lut
+        val matriz = Array(img.alto) { IntArray(img.ancho) }
+
+        for (i in 0 until img.alto) {
+            for (j in 0 until img.ancho) {
+                val p = img[i][j]
+                val r = lut[Imagen.rojo(p)]
+                val g = lut[Imagen.verde(p)]
+                val b = lut[Imagen.azul(p)]
+                matriz[i][j] = Imagen.argb(r, g, b, Imagen.alfa(p))
+            }
+        }
+        return Imagen(img.alto, img.ancho, matriz, img.bitsPixel, img.nombreArchivo, img.formatoOrigen)
+    }
+
+
 }

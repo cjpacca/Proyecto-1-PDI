@@ -69,21 +69,23 @@ Alineado al enunciado oficial **[pdi-tarea1-2026-2.pdf](pdi-tarea1-2026-2.pdf)**
 
 ---
 
-## Módulo 4 — Color, Puntuales y Geometría (Req. 01, 03, 06, 07, 08 y 09 — `processing/`)
+## Módulo 4 — Color, Puntuales y Geometría (Req. 01, 03, 06, 07, 08 y 09 — `processing/`) *(Completado)*
 
 > Aplicar siempre mediante `editarCapaActiva(...)` para que funcione de inmediato con una imagen y automáticamente con múltiples capas al llegar al Módulo 8.
 
-- [ ] **4.1 Color (Req. 01 y 03)**
-  - **Dónde crear:** `src/main/kotlin/com/ucv/pdi/processing/color/ColorTransforms.kt`
-  - **Conectar en `FrontendController.kt`:** `onGrayscale(method)`, `onColorScale(color)`, `onNegative()` (+ `updateTonalCurve` con `255 - r`).
-- [ ] **4.2 Brillo/Contraste y Umbralización (Req. 06 y 07)**
-  - **Dónde crear:** `src/main/kotlin/com/ucv/pdi/processing/color/PointTransforms.kt`
-  - **Funciones sugeridas:** `applyLut(img, lut)`, `brightnessContrast(img, b, c)`, `thresholdSingle(img, T)` (binario 1 bpp), `thresholdMultiple(img, thresholds)` (`N+1` niveles).
-  - **Conectar en `FrontendController.kt`:** `onBrightnessContrast(brightness, contrast)`, `onSingleThreshold(threshold)`, `onMultipleThreshold(thresholds)` (+ `updateTonalCurve`).
-- [ ] **4.3 Zoom propio y Rotaciones/Espejos (Req. 08 y 09)**
-  - **Dónde crear:** `src/main/kotlin/com/ucv/pdi/processing/geometry/GeometryTransforms.kt`
-  - **Funciones sugeridas:** `zoomNearest(img, factor)`, `zoomBilinear(img, factor)` (con muestreo inverso propio), `rotate90CW`, `rotate90CCW`, `rotate180`, `flipHorizontal`, `flipVertical`.
-  - **Conectar en `FrontendController.kt`:** `onZoom(scaleFactor, interpolation)`, `onRotate(direction)`, `onFlip(axis)`.
+- [x] **4.1 Color (Req. 01 y 03)**
+  - **Archivo creado:** `src/main/kotlin/com/ucv/pdi/processing/ColorTransform.kt` (`EscalaGrises`, `EscalaColor`, `Negativo`).
+  - **Conectado en `FrontendController.kt`:** `onGrayscale`, `onColorScale`, `onNegative` (+ Curva Tonal `255 - r`).
+- [x] **4.2 Umbralización sencilla y múltiple (Req. 07)**
+  - **Implementado en `ColorTransform.kt`:** `UmbralSencillo`, `nivelUmbral`, `UmbralMultiple`.
+  - **Conectado en `FrontendController.kt`:** `onSingleThreshold`, `onMultipleThreshold` (+ Curva Tonal escalonada).
+- [x] **4.3 Brillo y Contraste (Req. 06)**
+  - **Implementado en `ColorTransform.kt`:** `crearCurvaBrilloContraste`, `BrilloContraste` (LUT de 256 entradas).
+  - **Conectado en `FrontendController.kt`:** `onBrightnessContrast(brightness, contrast)` (+ `updateTonalCurve`).
+- [x] **4.4 Zoom propio y Rotaciones/Espejos (Req. 08 y 09)**
+  - **Archivo creado:** `src/main/kotlin/com/ucv/pdi/processing/GeometryTransform.kt` (`RotarGrados`, `Rotar`, `pixelOrigen`, `interpolarCanal`, `Zoom` con Vecino Más Próximo e Interpolación Bilineal).
+  - **Conectado en `FrontendController.kt`:** `onZoom`, `onRotate`, `onFlip`.
+  - **Nota / Repaso pendiente:** Hablar más adelante en profundidad sobre la **Interpolación Bilineal** (Req. 08).
 
 ---
 

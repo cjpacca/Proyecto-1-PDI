@@ -19,6 +19,7 @@ import java.util.UUID
 import com.ucv.pdi.io.LoadImage
 import com.ucv.pdi.model.Capa
 import com.ucv.pdi.processing.ColorTransform
+import com.ucv.pdi.processing.GeometryTransform
 import com.ucv.pdi.processing.imgAnalysis
 import javafx.stage.FileChooser
 import java.io.File
@@ -234,7 +235,12 @@ class FrontendController(val state: UiState = UiState()) {
     }
 
     fun onBrightnessContrast(brightness: Int, contrast: Double) {
-        setStatus("Brillo=$brightness, Contraste=${contrast.toInt()}")
+        if (documento.capaActiva == null) return
+        val curvaLUT = ColorTransform.crearCurvaBrilloContraste(brightness, contrast)
+        editarCapaActiva("Brillo=$brightness, Contraste=${contrast.toInt()}") {
+            ColorTransform.BrilloContraste(it, curvaLUT)
+        }
+        updateTonalCurve(curvaLUT)
     }
 
     fun onSingleThreshold(threshold: Int) {
@@ -259,12 +265,18 @@ class FrontendController(val state: UiState = UiState()) {
     }
 
     // --- Geometría (Req. 08, 09) ---
-    fun onZoom(scaleFactor: Double, interpolation: String) {
-        setStatus("Zoom %.2fx (%s)".format(scaleFactor, interpolation))
+    fun onZoom(scaleFactor: Double, interpolation: String) =
+        editarCapaActiva("Zoom %.2fx (%s)".format(scaleFactor, interpolation)) {
+            GeometryTransform.Zoom(it, interpolation, scaleFactor)
+        }
+
+    fun onRotate(direction: String) = editarCapaActiva("Rotar $direction") {
+        GeometryTransform.RotarGrados(it, direction)
     }
 
-    fun onRotate(direction: String) = setStatus("Rotar: $direction")
-    fun onFlip(axis: String) = setStatus("Espejo: $axis")
+    fun onFlip(axis: String) = editarCapaActiva("Espejo $axis") {
+        GeometryTransform.Rotar(it, axis)
+    }
 
     // --- Filtros y Kernel Arbitrario (Req. 10–14, 19) ---
     fun onMeanFilter(rows: Int, cols: Int) = setStatus("Filtro promedio ${rows}x$cols")
