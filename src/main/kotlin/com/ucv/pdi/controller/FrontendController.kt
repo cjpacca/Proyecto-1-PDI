@@ -20,6 +20,7 @@ import com.ucv.pdi.io.LoadImage
 import com.ucv.pdi.model.Capa
 import com.ucv.pdi.processing.ColorTransform
 import com.ucv.pdi.processing.GeometryTransform
+import com.ucv.pdi.processing.LocalTransform
 import com.ucv.pdi.processing.imgAnalysis
 import javafx.stage.FileChooser
 import java.io.File
@@ -136,6 +137,7 @@ class FrontendController(val state: UiState = UiState()) {
             val imagen = LoadImage.cargar(file)
             historial.limpiar()
             documento.inicializarConImagen(imagen)
+            state.fitReferenceSize.set(imagen.ancho.toDouble() to imagen.alto.toDouble())
             clearProfileLine()
             sincronizarUi()
             onRefreshInfo()
@@ -279,11 +281,20 @@ class FrontendController(val state: UiState = UiState()) {
     }
 
     // --- Filtros y Kernel Arbitrario (Req. 10–14, 19) ---
-    fun onMeanFilter(rows: Int, cols: Int) = setStatus("Filtro promedio ${rows}x$cols")
-    fun onMedianFilter(rows: Int, cols: Int) = setStatus("Filtro mediana ${rows}x$cols")
-    fun onGaussianFilter(rows: Int, cols: Int, sigma: Double) {
-        setStatus("Filtro Gaussiano ${rows}x$cols (sigma=%.2f)".format(sigma))
-    }
+    fun onMeanFilter(rows: Int, cols: Int) =
+        editarCapaActiva("Filtro promedio ${rows}x$cols") {
+            LocalTransform.Promedio(it, rows, cols)
+        }
+
+    fun onMedianFilter(rows: Int, cols: Int) =
+        editarCapaActiva("Filtro mediana ${rows}x$cols") {
+            LocalTransform.Mediana(it, rows, cols)
+        }
+
+    fun onGaussianFilter(rows: Int, cols: Int, sigma: Double) =
+        editarCapaActiva("Filtro Gaussiano ${rows}x$cols (sigma=%.2f)".format(sigma)) {
+            LocalTransform.Gaussiano(it, rows, cols, sigma)
+        }
 
     fun onEdgeFilter(operator: String, rows: Int, cols: Int) {
         setStatus("Bordes $operator ${rows}x$cols")
@@ -294,9 +305,10 @@ class FrontendController(val state: UiState = UiState()) {
         setStatus("Perfilado ${rows}x$cols (fuerza=%.2f)".format(strength))
     }
 
-    fun onCustomKernel(kernel: KernelInput) {
-        setStatus("Kernel ${kernel.rows}x${kernel.cols} (${kernel.goal})")
-    }
+    fun onCustomKernel(kernel: KernelInput) =
+        editarCapaActiva("Kernel ${kernel.rows}x${kernel.cols} (${kernel.goal})") {
+            LocalTransform.KernelPersonalizado(it, kernel)
+        }
 
     // --- Capas (Req. 17) ---
     fun onLayerSelected(layerId: String?) {
@@ -310,6 +322,9 @@ class FrontendController(val state: UiState = UiState()) {
             val imagen = LoadImage.cargar(file)
             historial.registrar(documento.crearSnapshot())
             documento.agregarCapaArriba(Capa(nombre = imagen.nombreArchivo, imagen = imagen))
+            if (state.fitReferenceSize.get() == null) {
+                state.fitReferenceSize.set(imagen.ancho.toDouble() to imagen.alto.toDouble())
+            }
             sincronizarUi()
             setStatus("Capa añadida: ${imagen.nombreArchivo} (${imagen.ancho}×${imagen.alto})")
         } catch (e: Exception) {

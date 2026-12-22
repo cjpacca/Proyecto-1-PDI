@@ -1,6 +1,7 @@
 package com.ucv.pdi.model
 import javafx.scene.image.PixelFormat
 import javafx.scene.image.WritableImage
+import kotlin.math.roundToInt
 
 class Imagen (
     val alto: Int,
@@ -54,7 +55,8 @@ class Imagen (
         inline fun verde(p: Int): Int = (p ushr 8) and 0xFF
         inline fun azul(p: Int): Int = p and 0xFF
         inline fun clampByte(v: Int): Int = v.coerceIn(0, 255)
-        inline fun clampByte(v: Double): Int = v.toInt().coerceIn(0, 255)
+        inline fun clampByte(v: Double): Int =
+            if (v.isNaN()) 0 else v.coerceIn(0.0, 255.0).roundToInt()
         inline fun luminancia(p: Int): Int =
             clampByte(0.299 * rojo(p) + 0.587 * verde(p) + 0.114 * azul(p))
     }

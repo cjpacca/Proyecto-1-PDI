@@ -14,9 +14,10 @@ import javafx.scene.layout.Region
 import javafx.scene.layout.StackPane
 import javafx.scene.paint.Color
 import javafx.scene.shape.Line
+import kotlin.math.floor
 
 /**
- * Visor central simple: muestra la imagen a tamaño real 1:1 en un ScrollPane,
+ * Visor central simple: ajusta la imagen al espacio disponible al abrirla,
  * lee coordenadas (x, y) al mover el mouse y permite trazar la línea de perfil (Req. 15).
  */
 class ImageViewport(private val controller: FrontendController) : ScrollPane() {
@@ -25,6 +26,7 @@ class ImageViewport(private val controller: FrontendController) : ScrollPane() {
 
     private val imageView = ImageView().apply {
         isSmooth = false
+        isPreserveRatio = true
     }
 
     private val profileLine = Line().apply {
@@ -55,6 +57,7 @@ class ImageViewport(private val controller: FrontendController) : ScrollPane() {
 
     private var startX = 0
     private var startY = 0
+    private var displayScale = 1.0
 
     init {
         content = container
@@ -68,10 +71,24 @@ class ImageViewport(private val controller: FrontendController) : ScrollPane() {
             val hasImg = img != null
             imageBox.isVisible = hasImg
             emptyLabel.isVisible = !hasImg
-            if (img != null) {
-                overlay.setPrefSize(img.width, img.height)
-                overlay.setMaxSize(img.width, img.height)
-            }
+            updateDisplaySize()
+            updateLineOverlay(state.profileSelection.get())
+        }
+
+        state.fitReferenceSize.addListener { _, _, _ ->
+            hvalue = 0.0
+            vvalue = 0.0
+            updateDisplaySize()
+            updateLineOverlay(state.profileSelection.get())
+        }
+
+        widthProperty().addListener { _, _, _ ->
+            updateDisplaySize()
+            updateLineOverlay(state.profileSelection.get())
+        }
+
+        heightProperty().addListener { _, _, _ ->
+            updateDisplaySize()
             updateLineOverlay(state.profileSelection.get())
         }
 
@@ -84,7 +101,7 @@ class ImageViewport(private val controller: FrontendController) : ScrollPane() {
         }
 
         imageBox.setOnMouseMoved { e ->
-            controller.updateCursor(e.x.toInt(), e.y.toInt())
+            controller.updateCursor(toImageCoord(e.x), toImageCoord(e.y))
         }
         imageBox.setOnMouseExited {
             controller.updateCursor(null, null)
@@ -92,19 +109,54 @@ class ImageViewport(private val controller: FrontendController) : ScrollPane() {
 
         imageBox.setOnMousePressed { e ->
             if (!state.lineToolActive.get()) return@setOnMousePressed
-            startX = e.x.toInt()
-            startY = e.y.toInt()
+            startX = toImageCoord(e.x)
+            startY = toImageCoord(e.y)
             emitSelection(startX, startY, startX, startY)
         }
 
         imageBox.setOnMouseDragged { e ->
             if (!state.lineToolActive.get()) return@setOnMouseDragged
-            val x = e.x.toInt()
-            val y = e.y.toInt()
+            val x = toImageCoord(e.x)
+            val y = toImageCoord(e.y)
             controller.updateCursor(x, y)
             emitSelection(startX, startY, x, y)
         }
     }
+
+    private fun updateDisplaySize() {
+        val img = state.currentImage.get() ?: return
+        if (img.width <= 0.0 || img.height <= 0.0) return
+
+        val availW = width - snappedLeftInset() - snappedRightInset() -
+            container.padding.left - container.padding.right - 2.0
+        val availH = height - snappedTopInset() - snappedBottomInset() -
+            container.padding.top - container.padding.bottom - 2.0
+
+        val ref = state.fitReferenceSize.get()
+        val (fitW, fitH) = when {
+            ref == null -> img.width to img.height
+            img.width == ref.second && img.height == ref.first -> ref.second to ref.first
+            else -> ref
+        }
+
+        displayScale = if (availW > 0.0 && availH > 0.0 && fitW > 0.0 && fitH > 0.0) {
+            minOf(1.0, availW / fitW, availH / fitH)
+        } else {
+            1.0
+        }
+
+        val displayedW = (img.width * displayScale).coerceAtLeast(1.0)
+        val displayedH = (img.height * displayScale).coerceAtLeast(1.0)
+
+        imageView.isSmooth = displayScale < 1.0
+        imageView.fitWidth = displayedW
+        imageView.fitHeight = displayedH
+        overlay.setPrefSize(displayedW, displayedH)
+        overlay.setMaxSize(displayedW, displayedH)
+    }
+
+    private fun toImageCoord(displayCoord: Double): Int =
+        floor(displayCoord / displayScale).toInt()
 
     private fun emitSelection(x0: Int, y0: Int, x1: Int, y1: Int) {
         val img = state.currentImage.get() ?: return
@@ -129,10 +181,10 @@ class ImageViewport(private val controller: FrontendController) : ScrollPane() {
             profileLine.isVisible = false
             return
         }
-        profileLine.startX = sel.x0.toDouble()
-        profileLine.startY = sel.y0.toDouble()
-        profileLine.endX = sel.x1.toDouble()
-        profileLine.endY = sel.y1.toDouble()
+        profileLine.startX = sel.x0 * displayScale
+        profileLine.startY = sel.y0 * displayScale
+        profileLine.endX = sel.x1 * displayScale
+        profileLine.endY = sel.y1 * displayScale
         profileLine.isVisible = true
     }
 }
