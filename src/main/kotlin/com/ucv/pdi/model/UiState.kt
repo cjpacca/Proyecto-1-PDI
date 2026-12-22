@@ -80,6 +80,7 @@ data class LayerViewItem(
  */
 class UiState {
     val currentImage = SimpleObjectProperty<Image?>(null)
+    val fitReferenceSize = SimpleObjectProperty<Pair<Double, Double>?>(null)
     val metadata = SimpleObjectProperty(ImageMetadata())
 
     val histogram = SimpleObjectProperty<HistogramSeries?>(null)

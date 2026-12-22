@@ -25,7 +25,9 @@ object imgAnalysis {
         var Colores = BitSet(1 shl 24)
         for(i in 0 until img.alto){
             for(j in 0 until img.ancho){
-                val Actual = img[i][j] and 0x00FFFFFF
+                val p = img[i][j]
+                if (Imagen.alfa(p) == 0) continue
+                val Actual = p and 0x00FFFFFF
                 Colores.set(Actual)
             }
         }
@@ -40,10 +42,12 @@ object imgAnalysis {
 
         for(i in 0 until img.alto){
             for(j in 0 until img.ancho){
-                var r= Imagen.rojo(img[i][j])
-                var g= Imagen.verde(img[i][j])
-                var b= Imagen.azul(img[i][j])
-                var l= Imagen.luminancia(img[i][j])
+                val p = img[i][j]
+                if (Imagen.alfa(p) == 0) continue
+                var r= Imagen.rojo(p)
+                var g= Imagen.verde(p)
+                var b= Imagen.azul(p)
+                var l= Imagen.luminancia(p)
                 red[r]++
                 green[g]++
                 blue[b]++
