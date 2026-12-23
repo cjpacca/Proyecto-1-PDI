@@ -158,24 +158,148 @@ object LocalTransform {
     }
 
     fun Gaussiano(img: Imagen, rows: Int, cols: Int, sigma: Double): Imagen {
-        val safeSigma = sigma.coerceAtLeast(1e-6)
+        val sigmaSeg = sigma.coerceAtLeast(1e-6)
         val weights = DoubleArray(rows * cols)
         val anchorR = rows / 2
         val anchorC = cols / 2
-        val twoSigmaSq = 2.0 * safeSigma * safeSigma
+        val sigmaSq = sigmaSeg * sigmaSeg
         var sum = 0.0
 
         for (kr in 0 until rows) {
             val dr = kr - anchorR
             for (kc in 0 until cols) {
                 val dc = kc - anchorC
-                val g = exp(-(dr * dr + dc * dc) / twoSigmaSq)
+                val g = exp(-(dr * dr + dc * dc) / sigmaSq)
                 weights[kr * cols + kc] = g
                 sum += g
             }
         }
 
         return convolucionar(img, rows, cols, weights, divisor = sum)
+    }
+
+    private fun aplicarBordes(
+        img: Imagen,
+        rows: Int,
+        cols: Int,
+        kx: DoubleArray,
+        ky: DoubleArray,
+        direccion: String,
+        relieve: Boolean
+    ): Imagen {
+        val offset = if (relieve) 128.0 else 0.0
+        val usarAbs = !relieve
+        return when (direccion) {
+            "X" -> convolucionar(img, rows, cols, kx, offset = offset, absResult = usarAbs)
+            "Y" -> convolucionar(img, rows, cols, ky, offset = offset, absResult = usarAbs)
+            else -> convolucionarGradiente(img, rows, cols, kx, ky)
+        }
+    }
+
+    fun Sobel(
+        img: Imagen,
+        rows: Int,
+        cols: Int,
+        sigma: Double = 1.0,
+        direccion: String = "Ambos",
+        relieve: Boolean = false
+    ): Imagen {
+        val sigmaSeg = sigma.coerceAtLeast(1e-6)
+        val kx = DoubleArray(rows * cols)
+        val ky = DoubleArray(rows * cols)
+        val anchorR = (rows - 1) / 2.0
+        val anchorC = (cols - 1) / 2.0
+        val sigmaSq = sigmaSeg * sigmaSeg
+
+        for (kr in 0 until rows) {
+            val dr = kr - anchorR
+            for (kc in 0 until cols) {
+                val dc = kc - anchorC
+                val gauss = exp(-(dr * dr + dc * dc) / sigmaSq)
+                val gx = dc * gauss
+                val gy = dr * gauss
+                kx[kr * cols + kc] = gx
+                ky[kr * cols + kc] = gy
+            }
+        }
+
+        return aplicarBordes(img, rows, cols, kx, ky, direccion, relieve)
+    }
+
+    fun Prewitt(
+        img: Imagen,
+        rows: Int,
+        cols: Int,
+        direccion: String = "Ambos",
+        relieve: Boolean = false
+    ): Imagen {
+        val kx = DoubleArray(rows * cols)
+        val ky = DoubleArray(rows * cols)
+        val anchorR = (rows - 1) / 2.0
+        val anchorC = (cols - 1) / 2.0
+        var sumPosX = 0.0
+        var sumPosY = 0.0
+
+        for (kr in 0 until rows) {
+            val dr = kr - anchorR
+            for (kc in 0 until cols) {
+                val dc = kc - anchorC
+                val idx = kr * cols + kc
+                kx[idx] = dc
+                ky[idx] = dr
+                if (dc > 0.0) sumPosX += dc
+                if (dr > 0.0) sumPosY += dr
+            }
+        }
+
+        if (sumPosX > 0.0) {
+            val escalaX = sumPosX / 3.0
+            for (i in kx.indices) kx[i] /= escalaX
+        }
+        if (sumPosY > 0.0) {
+            val escalaY = sumPosY / 3.0
+            for (i in ky.indices) ky[i] /= escalaY
+        }
+
+        return aplicarBordes(img, rows, cols, kx, ky, direccion, relieve)
+    }
+
+    fun Roberts(
+        img: Imagen,
+        rows: Int,
+        cols: Int,
+        direccion: String = "Ambos",
+        relieve: Boolean = false
+    ): Imagen {
+        val k1 = DoubleArray(rows * cols)
+        val k2 = DoubleArray(rows * cols)
+        val anchorR = (rows - 1) / 2.0
+        val anchorC = (cols - 1) / 2.0
+        var sumPos1 = 0.0
+        var sumPos2 = 0.0
+
+        for (kr in 0 until rows) {
+            val dr = kr - anchorR
+            for (kc in 0 until cols) {
+                val dc = kc - anchorC
+                val idx = kr * cols + kc
+                val v1 = dc + dr
+                val v2 = dc - dr
+                k1[idx] = v1
+                k2[idx] = v2
+                if (v1 > 0.0) sumPos1 += v1
+                if (v2 > 0.0) sumPos2 += v2
+            }
+        }
+
+        if (sumPos1 > 0.0) {
+            for (i in k1.indices) k1[i] /= sumPos1
+        }
+        if (sumPos2 > 0.0) {
+            for (i in k2.indices) k2[i] /= sumPos2
+        }
+
+        return aplicarBordes(img, rows, cols, k1, k2, direccion, relieve)
     }
 
     fun KernelPersonalizado(img: Imagen, kernel: KernelInput): Imagen =
