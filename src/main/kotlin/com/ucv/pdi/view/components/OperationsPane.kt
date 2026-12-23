@@ -175,6 +175,17 @@ class OperationsPane(
             isEditable = true
             prefWidth = 80.0
         }
+        val edgeDirCombo = ComboBox<String>().apply {
+            items.addAll("Ambos", "X", "Y")
+            value = "Ambos"
+            maxWidth = Double.MAX_VALUE
+        }
+        val edgeReliefCheck = CheckBox("Relieve (+128)").apply {
+            isDisable = true
+        }
+        edgeDirCombo.valueProperty().addListener { _, _, dir ->
+            edgeReliefCheck.isDisable = (dir == "Ambos")
+        }
 
         return VBox(
             8.0,
@@ -192,9 +203,11 @@ class OperationsPane(
             },
             Separator(),
             boldLabel("Bordes y perfilado (Req. 11–13)"),
-            btn("Sobel") { controller.onEdgeFilter("Sobel", state.kernelRows.get(), state.kernelCols.get()) },
-            btn("Prewitt") { controller.onEdgeFilter("Prewitt", state.kernelRows.get(), state.kernelCols.get()) },
-            btn("Roberts") { controller.onEdgeFilter("Roberts", state.kernelRows.get(), state.kernelCols.get()) },
+            HBox(8.0, Label("Dirección:"), edgeDirCombo).apply { alignment = Pos.CENTER_LEFT },
+            edgeReliefCheck,
+            btn("Sobel") { controller.onEdgeFilter("Sobel", state.kernelRows.get(), state.kernelCols.get(), edgeDirCombo.value, edgeReliefCheck.isSelected) },
+            btn("Prewitt") { controller.onEdgeFilter("Prewitt", state.kernelRows.get(), state.kernelCols.get(), edgeDirCombo.value, edgeReliefCheck.isSelected) },
+            btn("Roberts") { controller.onEdgeFilter("Roberts", state.kernelRows.get(), state.kernelCols.get(), edgeDirCombo.value, edgeReliefCheck.isSelected) },
             btn("Gradiente") { controller.onGradientFilter(state.kernelRows.get(), state.kernelCols.get()) },
             HBox(8.0, Label("Fuerza:"), sharpSpinner).apply { alignment = Pos.CENTER_LEFT },
             btn("Perfilado") {

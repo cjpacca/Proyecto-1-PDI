@@ -296,8 +296,26 @@ class FrontendController(val state: UiState = UiState()) {
             LocalTransform.Gaussiano(it, rows, cols, sigma)
         }
 
-    fun onEdgeFilter(operator: String, rows: Int, cols: Int) {
-        setStatus("Bordes $operator ${rows}x$cols")
+    fun onEdgeFilter(
+        operator: String,
+        rows: Int,
+        cols: Int,
+        direction: String = "Ambos",
+        relief: Boolean = false
+    ) {
+        val sufijo = if (relief && direction != "Ambos") "$direction, +128" else direction
+        when (operator) {
+            "Sobel" -> editarCapaActiva("Bordes Sobel ${rows}x$cols ($sufijo)") {
+                LocalTransform.Sobel(it, rows, cols, direccion = direction, relieve = relief)
+            }
+            "Prewitt" -> editarCapaActiva("Bordes Prewitt ${rows}x$cols ($sufijo)") {
+                LocalTransform.Prewitt(it, rows, cols, direccion = direction, relieve = relief)
+            }
+            "Roberts" -> editarCapaActiva("Bordes Roberts ${rows}x$cols ($sufijo)") {
+                LocalTransform.Roberts(it, rows, cols, direccion = direction, relieve = relief)
+            }
+            else -> setStatus("Bordes $operator ${rows}x$cols ($sufijo)")
+        }
     }
 
     fun onGradientFilter(rows: Int, cols: Int) = setStatus("Gradiente ${rows}x$cols")
