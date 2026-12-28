@@ -302,6 +302,34 @@ object LocalTransform {
         return aplicarBordes(img, rows, cols, k1, k2, direccion, relieve)
     }
 
+    fun Perfilado(
+        img: Imagen,
+        rows: Int,
+        cols: Int,
+        fuerza: Double
+    ): Imagen {
+        val vecinos = rows * cols - 1
+        if (vecinos <= 0) return img.copy()
+
+        val w = DoubleArray(rows * cols)
+        val anchorR = rows / 2
+        val anchorC = cols / 2
+        val apply = -fuerza / vecinos
+
+        for (kr in 0 until rows) {
+            for (kc in 0 until cols) {
+                val idx = kr * cols + kc
+                if (kr == anchorR && kc == anchorC) {
+                    w[idx] = 1.0 + fuerza
+                } else {
+                    w[idx] = apply
+                }
+            }
+        }
+
+        return convolucionar(img, rows, cols, w)
+    }
+
     fun KernelPersonalizado(img: Imagen, kernel: KernelInput): Imagen =
         convolucionar(
             img = img,
