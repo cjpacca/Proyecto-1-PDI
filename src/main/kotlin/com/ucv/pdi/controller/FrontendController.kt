@@ -16,7 +16,10 @@ import javafx.scene.paint.Color
 import com.ucv.pdi.model.Imagen
 import javafx.stage.Window
 import java.util.UUID
+import com.ucv.pdi.io.DepthAnalyzer
+import com.ucv.pdi.io.FormatoGuardado
 import com.ucv.pdi.io.LoadImage
+import com.ucv.pdi.io.SaveImage
 import com.ucv.pdi.model.Capa
 import com.ucv.pdi.processing.ColorTransform
 import com.ucv.pdi.processing.GeometryTransform
@@ -149,7 +152,53 @@ class FrontendController(val state: UiState = UiState()) {
     }
 
     fun onSaveFile(owner: Window?) {
-        setStatus("Guardar archivo...")
+        val imagen = documento.capaActiva?.imagen ?: run {
+            setStatus("No hay ninguna imagen para guardar.")
+            return
+        }
+
+        val analisis = DepthAnalyzer.analizar(imagen)
+        val nombreBase = imagen.nombreArchivo.substringBeforeLast('.').ifBlank { "imagen" }
+
+        val pngFilter = FileChooser.ExtensionFilter("PNG (${analisis.bppMinimoPng} bpp)", "*.png")
+        val bmpFilter = FileChooser.ExtensionFilter("BMP (${analisis.bppMinimoOpaco} bpp)", "*.bmp")
+        val netpbmFilter = FileChooser.ExtensionFilter(
+            "Netpbm ASCII óptimo (${analisis.magicNetpbm} .${analisis.extensionNetpbm}, ${analisis.bppMinimoNetpbm} bpp)",
+            "*.${analisis.extensionNetpbm}", "*.pbm", "*.pgm", "*.ppm"
+        )
+
+        val chooser = FileChooser().apply {
+            title = "Guardar imagen"
+            ultimaCarpeta?.takeIf { it.isDirectory }?.let { initialDirectory = it }
+            initialFileName = nombreBase
+            extensionFilters.addAll(pngFilter, bmpFilter, netpbmFilter)
+            selectedExtensionFilter = when (imagen.formatoOrigen.uppercase()) {
+                "BMP" -> bmpFilter
+                "PBM", "PGM", "PPM" -> netpbmFilter
+                else -> pngFilter
+            }
+        }
+
+        val file = chooser.showSaveDialog(owner) ?: return
+        ultimaCarpeta = file.parentFile
+
+        val formato = when (file.extension.lowercase()) {
+            "bmp" -> FormatoGuardado.BMP
+            "png" -> FormatoGuardado.PNG
+            "pbm", "pgm", "ppm", "pnm" -> FormatoGuardado.NETPBM_ASCII
+            else -> when (chooser.selectedExtensionFilter) {
+                bmpFilter -> FormatoGuardado.BMP
+                netpbmFilter -> FormatoGuardado.NETPBM_ASCII
+                else -> FormatoGuardado.PNG
+            }
+        }
+
+        try {
+            val res = SaveImage.guardar(imagen, file, formato)
+            setStatus("Guardada: ${res.archivo.name} (${res.formatoDescripcion}, ${res.bitsPixel} bpp)")
+        } catch (e: Exception) {
+            setStatus("Error al guardar ${file.name}: ${e.message}")
+        }
     }
 
     // --- Edición ---

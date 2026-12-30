@@ -2,7 +2,11 @@ package com.ucv.pdi.io
 
 import com.ucv.pdi.model.Imagen
 import java.io.BufferedInputStream
+import java.io.BufferedWriter
 import java.io.File
+import java.io.FileOutputStream
+import java.io.OutputStreamWriter
+import java.nio.charset.StandardCharsets
 import kotlin.math.roundToInt
 
 object NetPBM {
@@ -200,5 +204,60 @@ object NetPBM {
     private fun escalar(valor: Int, maxVal: Int): Int {
         if (maxVal == 255) return Imagen.clampByte(valor)
         return Imagen.clampByte(((valor * 255.0) / maxVal).roundToInt())
+    }
+
+    /**
+     * Escribe en formato Netpbm ASCII óptimo:
+     * - P1 (.pbm) si la imagen es binaria {0, 255} (1 bpp: 0=blanco, 1=negro)
+     * - P2 (.pgm) si la imagen es escala de grises (8 bpp)
+     * - P3 (.ppm) si la imagen es a color (24 bpp)
+     */
+    fun escribirAscii(
+        img: Imagen,
+        file: File,
+        analisis: AnalisisProfundidad = DepthAnalyzer.analizar(img)
+    ): Int {
+        BufferedWriter(OutputStreamWriter(FileOutputStream(file), StandardCharsets.US_ASCII)).use { writer ->
+            when {
+                analisis.esBinaria -> {
+                    writer.write("P1\n${img.ancho} ${img.alto}\n")
+                    for (y in 0 until img.alto) {
+                        val fila = img[y]
+                        for (x in 0 until img.ancho) {
+                            if (x > 0) writer.write(if (x % 35 == 0) "\n" else " ")
+                            // Convención PBM: 0 = blanco (255), 1 = negro (0)
+                            writer.write(if (Imagen.rojo(fila[x]) == 0) "1" else "0")
+                        }
+                        writer.write("\n")
+                    }
+                    return 1
+                }
+                analisis.esGris -> {
+                    writer.write("P2\n${img.ancho} ${img.alto}\n255\n")
+                    for (y in 0 until img.alto) {
+                        val fila = img[y]
+                        for (x in 0 until img.ancho) {
+                            if (x > 0) writer.write(if (x % 16 == 0) "\n" else " ")
+                            writer.write(Imagen.rojo(fila[x]).toString())
+                        }
+                        writer.write("\n")
+                    }
+                    return 8
+                }
+                else -> {
+                    writer.write("P3\n${img.ancho} ${img.alto}\n255\n")
+                    for (y in 0 until img.alto) {
+                        val fila = img[y]
+                        for (x in 0 until img.ancho) {
+                            if (x > 0) writer.write(if (x % 5 == 0) "\n" else " ")
+                            val p = fila[x]
+                            writer.write("${Imagen.rojo(p)} ${Imagen.verde(p)} ${Imagen.azul(p)}")
+                        }
+                        writer.write("\n")
+                    }
+                    return 24
+                }
+            }
+        }
     }
 }
