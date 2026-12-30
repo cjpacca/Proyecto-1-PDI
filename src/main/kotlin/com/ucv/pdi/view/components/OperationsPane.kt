@@ -208,7 +208,7 @@ class OperationsPane(
             btn("Sobel") { controller.onEdgeFilter("Sobel", state.kernelRows.get(), state.kernelCols.get(), edgeDirCombo.value, edgeReliefCheck.isSelected) },
             btn("Prewitt") { controller.onEdgeFilter("Prewitt", state.kernelRows.get(), state.kernelCols.get(), edgeDirCombo.value, edgeReliefCheck.isSelected) },
             btn("Roberts") { controller.onEdgeFilter("Roberts", state.kernelRows.get(), state.kernelCols.get(), edgeDirCombo.value, edgeReliefCheck.isSelected) },
-            btn("Gradiente") { controller.onGradientFilter(state.kernelRows.get(), state.kernelCols.get()) },
+            btn("Gradiente") { controller.onGradientFilter(state.kernelRows.get(), state.kernelCols.get(), edgeDirCombo.value, edgeReliefCheck.isSelected) },
             HBox(8.0, Label("Fuerza:"), sharpSpinner).apply { alignment = Pos.CENTER_LEFT },
             btn("Perfilado") {
                 controller.onSharpenFilter(state.kernelRows.get(), state.kernelCols.get(), sharpSpinner.value)

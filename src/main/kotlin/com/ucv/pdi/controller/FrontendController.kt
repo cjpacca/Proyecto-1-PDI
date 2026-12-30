@@ -318,7 +318,17 @@ class FrontendController(val state: UiState = UiState()) {
         }
     }
 
-    fun onGradientFilter(rows: Int, cols: Int) = setStatus("Gradiente ${rows}x$cols")
+    fun onGradientFilter(
+        rows: Int,
+        cols: Int,
+        direction: String = "Ambos",
+        relief: Boolean = false
+    ) {
+        val sufijo = if (relief && direction != "Ambos") "$direction, +128" else direction
+        editarCapaActiva("Gradiente ${rows}x$cols ($sufijo)") {
+            LocalTransform.Gradiente(it, rows, cols, direccion = direction, relieve = relief)
+        }
+    }
     fun onSharpenFilter(rows: Int, cols: Int, strength: Double) =
         editarCapaActiva("Perfilado ${rows}x$cols (fuerza=%.2f)".format(strength)) {
             LocalTransform.Perfilado(it, rows, cols, strength)

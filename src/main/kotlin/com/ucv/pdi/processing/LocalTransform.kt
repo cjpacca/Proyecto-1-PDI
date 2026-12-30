@@ -302,6 +302,51 @@ object LocalTransform {
         return aplicarBordes(img, rows, cols, k1, k2, direccion, relieve)
     }
 
+    fun Gradiente(
+        img: Imagen,
+        rows: Int,
+        cols: Int,
+        direccion: String = "Ambos",
+        relieve: Boolean = false
+    ): Imagen {
+        val kx = DoubleArray(rows * cols)
+        val ky = DoubleArray(rows * cols)
+        val midR = rows / 2
+        val midC = cols / 2
+
+        if (cols >= 2) {
+            val centerC = (cols - 1) / 2.0
+            var sumPosX = 0.0
+            for (kc in 0 until cols) {
+                val dc = kc - centerC
+                kx[midR * cols + kc] = dc
+                if (dc > 0.0) sumPosX += dc
+            }
+            if (sumPosX > 0.0) {
+                for (kc in 0 until cols) {
+                    kx[midR * cols + kc] /= sumPosX
+                }
+            }
+        }
+
+        if (rows >= 2) {
+            val centerR = (rows - 1) / 2.0
+            var sumPosY = 0.0
+            for (kr in 0 until rows) {
+                val dr = kr - centerR
+                ky[kr * cols + midC] = dr
+                if (dr > 0.0) sumPosY += dr
+            }
+            if (sumPosY > 0.0) {
+                for (kr in 0 until rows) {
+                    ky[kr * cols + midC] /= sumPosY
+                }
+            }
+        }
+
+        return aplicarBordes(img, rows, cols, kx, ky, direccion, relieve)
+    }
+
     fun Perfilado(
         img: Imagen,
         rows: Int,
